@@ -19,6 +19,7 @@ pub const EMBED_BUTTON_TIMEOUT: Duration = Duration::from_secs(60 * 120);
 pub const ERROR_BACKOFF_COOLDOWN: Duration = Duration::from_secs(60 * 3);
 pub const GROUP_LOOP_DURATION: Duration = Duration::from_secs(60 * 60 * 4);
 pub const MAPFEED_LOOP_DURATION: Duration = Duration::from_secs(60 * 15);
+pub const OSU_SCORE_UPDATE_INTERVAL: Duration = Duration::from_secs(20);
 
 // Colours
 pub const RED: Colour = Colour::new(0xff3737);

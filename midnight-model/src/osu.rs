@@ -55,6 +55,52 @@ pub struct Nominators {
     pub user_id: i32,
 }
 
+#[derive(Deserialize, Debug)]
+pub struct ScoresResponse {
+    pub scores: Vec<Score>,
+    pub cursor_string: String,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct Score {
+    pub id: i64,
+    pub user_id: i32,
+    pub beatmap_id: i32,
+    pub rank: AchievableRank,
+    pub statistics: ScoreStats,
+    pub accuracy: f32,
+    pub pp: Option<f32>,
+    pub mods: Vec<Mods>,
+    #[serde(rename = "ended_at")]
+    #[serde(deserialize_with = "deserialize_rfc3339_to_unix_timestamp")]
+    pub date_played: Option<i64>,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct Mods {
+    pub acronym: String,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct ScoreStats {
+    pub great: Option<i32>,
+    pub ok: Option<i32>,
+    pub meh: Option<i32>,
+    pub miss: Option<i32>,
+}
+
+#[derive(Deserialize, Debug)]
+pub enum AchievableRank {
+    XH,
+    X,
+    SH,
+    S,
+    A,
+    B,
+    C,
+    D,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct GamemodeUpdate {
     pub group: OsuGroup,

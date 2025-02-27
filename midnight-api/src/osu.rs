@@ -1,17 +1,20 @@
 use anyhow::{Result, anyhow, bail};
+use enum_dispatch::enum_dispatch;
 use futures::{
     TryStreamExt,
     stream::{self, StreamExt},
 };
-use midnight_model::osu::{Beatmapset, BeatmapsetVec, SearchResponse};
-use midnight_util::constants::{MAX_CONCURRENT_REQUESTS, OSU_BASE_URL, OSU_TOKEN_GRANT_URL};
+use midnight_model::osu::{Beatmapset, BeatmapsetVec, Score, ScoresResponse, SearchResponse};
+use midnight_util::constants::{
+    MAX_CONCURRENT_REQUESTS, OSU_BASE_URL, OSU_SCORE_UPDATE_INTERVAL, OSU_TOKEN_GRANT_URL,
+};
 use reqwest::{
     Client, RequestBuilder, Response, StatusCode,
     header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
 };
 use smallvec::SmallVec;
-use tokio::sync::RwLock;
-use tracing::{debug, warn};
+use tokio::{sync::RwLock, task, time::sleep};
+use tracing::{debug, error, info, warn};
 
 const ACCESS_TOKEN_KEY: &str = r#""access_token":""#;
 
@@ -19,6 +22,7 @@ pub struct Osu {
     config: OsuConfig,
     client: Client,
     authorisation: RwLock<Option<String>>,
+    score_observers: RwLock<Vec<Observers>>,
 }
 
 struct OsuConfig {
@@ -34,6 +38,7 @@ impl Osu {
                 client_secret: client_secret.into(),
             },
             client: reqwest_client,
+            score_observers: RwLock::new(Vec::new()),
             authorisation: RwLock::new(None),
         }
     }
@@ -122,6 +127,16 @@ impl Osu {
         }
     }
 
+    async fn notify_observers(&self, scores: Vec<Score>) {
+        for item in self.score_observers.read().await.iter() {
+            item.update(scores.iter().collect::<Vec<&_>>()).await
+        }
+    }
+
+    pub async fn attach_observer(&self, observer: Observers) {
+        self.score_observers.write().await.push(observer);
+    }
+
     pub async fn fetch_beatmaps(&self, ids: SmallVec<[i32; 8]>) -> Result<BeatmapsetVec> {
         stream::iter(ids.into_iter())
             .map(|id| self.fetch_beatmap(id))
@@ -179,6 +194,60 @@ impl Osu {
 
         Ok(ids)
     }
+
+    pub fn start_score_stream(&'static self) {
+        task::spawn(async move {
+            let mut cursor = String::new();
+            loop {
+                let result = async {
+                    let res = self
+                        .request_with_auth(self.client.get(format!(
+                            "{}/{}?cursor_string={}",
+                            OSU_BASE_URL, "scores", cursor
+                        )))
+                        .await?;
+
+                    let text = res.text().await?;
+                    let deserialised: ScoresResponse = serde_json::from_str(&text)?;
+
+                    info!("{:#?}", deserialised.cursor_string);
+                    info!("{} Scores", deserialised.scores.len());
+                    self.notify_observers(deserialised.scores).await;
+                    cursor = deserialised.cursor_string;
+
+                    Ok::<_, anyhow::Error>(())
+                }
+                    .await;
+
+                if let Err(e) = result {
+                    error!("Score stream error: {e}");
+                }
+
+                sleep(OSU_SCORE_UPDATE_INTERVAL).await;
+            }
+        });
+    }
+}
+
+#[enum_dispatch]
+pub trait ScoreObserver {
+    #[allow(async_fn_in_trait)]
+    async fn update(&self, scores: Vec<&Score>);
+}
+
+#[enum_dispatch(ScoreObserver)]
+pub enum Observers {
+    TopPlayObserver,
+}
+pub struct TopPlayObserver;
+impl ScoreObserver for TopPlayObserver {
+    async fn update(&self, scores: Vec<&Score>) {
+        debug!(
+            observer = "TopPlayObserver",
+            "{:?}",
+            scores.iter().map(|s| s.id).collect::<Vec<_>>()
+        )
+    }
 }
 
 #[cfg(test)]
@@ -190,16 +259,25 @@ mod tests {
     #[tokio::test]
     async fn test_anything_and_everything() -> Result<()> {
         dotenv().ok();
+        tracing_subscriber::fmt::init();
 
         let client_id = env::var("OSU_API_CLIENT_ID")?;
         let client_secret = env::var("OSU_API_SECRET")?;
         let reqwest_client = Client::new();
 
         let osu = Osu::new(client_id.parse()?, &client_secret, reqwest_client);
+        let osu = Box::leak(Box::new(osu));
 
-        //osu.reauthorise().await?;
-        println!("{:#?}", osu.fetch_all_qualified_maps().await?);
+        osu.attach_observer(TopPlayObserver.into()).await;
+        osu.start_score_stream();
 
+        /*
+        let foo = b"foo";
+
+        osu.notify_observers(&foo[0..2]).await;
+        osu.notify_observers(&foo[0..1]).await;
+
+         */
         Ok(())
     }
 }
