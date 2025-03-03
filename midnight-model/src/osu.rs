@@ -167,6 +167,12 @@ pub struct SearchResponse {
     pub cursor_string: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AuthResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+}
+
 fn deserialize_member_of<'de, D>(deserializer: D) -> Result<MemberOfDeserializeInner, D::Error>
 where
     D: Deserializer<'de>,

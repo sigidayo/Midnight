@@ -1,6 +1,6 @@
 use crate::schema::{
-    beatmapset_subscriptions, beatmapsets, osu_user_group_gamemodes, osu_user_groups, osu_users,
-    sticky_messages, subscriptions,
+    beatmapset_subscriptions, beatmapsets, osu_oauth, osu_user_group_gamemodes, osu_user_groups,
+    osu_users, sticky_messages, subscriptions
 };
 use diesel::{
     AsExpression, Associations, FromSqlRow, Identifiable, Insertable, Queryable, Selectable,
@@ -276,3 +276,13 @@ pub struct OsuUserGroupGamemodes {
     pub user_group_id: i32,
     pub gamemode: OsuGamemode,
 }
+#[derive(Queryable, Selectable, Insertable, Identifiable)]
+#[diesel(table_name = osu_oauth)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct OsuOauth {
+    pub id: i64,
+    pub osu_id: i32,
+    pub access_token: String,
+    pub refresh_token: String,
+}
+

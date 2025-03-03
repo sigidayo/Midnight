@@ -8,6 +8,7 @@ midnight-api.workspace = true
 midnight-database.workspace = true
 midnight-model.workspace = true
 midnight-util.workspace = true
+midnight-web.workspace = true
 
 anyhow.workspace = true
 dotenvy.workspace = true

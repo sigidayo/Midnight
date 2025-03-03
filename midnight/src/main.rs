@@ -1,6 +1,8 @@
 use crate::context::DiscordContextWrapper;
 use config::CONFIG;
-use poise::serenity_prelude as serenity;
+use poise::{Context, serenity_prelude as serenity};
+use std::time::Duration;
+use tokio::time::sleep;
 use tracing::{error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -40,6 +42,8 @@ async fn main() {
             commands::utility::status(),
             commands::cat::cat(),
             commands::sticky::sticky(),
+            commands::osu::link(),
+            commands::osu::track(),
         ],
 
         event_handler: |ctx, event, framework, data| {
@@ -93,8 +97,12 @@ async fn main() {
         info!("All shards closed");
     });
 
-    info!("Starting bot");
+    tokio::spawn(async move {
+        sleep(Duration::from_secs(3)).await;
+        context::Context::web_server().run(CONFIG.server_port).await;
+    });
 
+    info!("Starting bot");
     if let Err(err) = client.start_autosharded().await {
         error!("Client error: {}", err)
     }

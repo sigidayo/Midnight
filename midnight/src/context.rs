@@ -2,6 +2,7 @@ use crate::config::BotConfiguration;
 use anyhow::{Result, bail};
 use midnight_api::{Fun, Osu};
 use midnight_database::core::Database;
+use midnight_web::server::WebServer;
 use poise::serenity_prelude::all::{Cache, CacheHttp, Http, ShardMessenger};
 use std::sync::{Arc, OnceLock};
 use tokio::time::Instant;
@@ -19,6 +20,7 @@ struct Clients {
     osu: Osu,
     fun: Fun,
     db: Database,
+    web_server: WebServer,
 }
 
 pub struct DiscordContextWrapper {
@@ -41,12 +43,14 @@ impl Context {
             Ok(db) => db,
             Err(e) => bail!("Failed to initialise database, {e}"),
         };
+        let web = WebServer::new();
 
         let clients = Clients {
             http: reqwest_client,
             osu,
             db,
             fun,
+            web_server: web,
         };
 
         let ctx = Self {
@@ -77,6 +81,9 @@ impl Context {
     }
     pub fn fun() -> &'static Fun {
         &Self::get().clients.fun
+    }
+    pub fn web_server() -> &'static WebServer {
+        &Self::get().clients.web_server
     }
     pub fn discord_ctx() -> &'static DiscordContextWrapper {
         &Self::get().discord_ctx

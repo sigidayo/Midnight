@@ -29,6 +29,15 @@ diesel::table! {
 }
 
 diesel::table! {
+    osu_oauth (id) {
+        id -> Int8,
+        osu_id -> Int4,
+        access_token -> Text,
+        refresh_token -> Text,
+    }
+}
+
+diesel::table! {
     use diesel::sql_types::*;
     use super::sql_types::OsuGamemode;
 
@@ -84,6 +93,7 @@ diesel::joinable!(osu_user_groups -> osu_users (user_id));
 diesel::allow_tables_to_appear_in_same_query!(
     beatmapset_subscriptions,
     beatmapsets,
+    osu_oauth,
     osu_user_group_gamemodes,
     osu_user_groups,
     osu_users,

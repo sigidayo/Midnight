@@ -5,6 +5,7 @@ pub static CONFIG: LazyLock<BotConfiguration> = LazyLock::new(BotConfiguration::
 pub struct BotConfiguration {
     pub tokens: Tokens,
     pub database_url: Box<str>,
+    pub server_port: u16,
 }
 
 pub struct Tokens {
@@ -21,6 +22,10 @@ impl BotConfiguration {
             database_url: env::var("DATABASE_URL")
                 .expect("DATABASE_URL should be set .env")
                 .into_boxed_str(),
+            server_port: env::var("SERVER_PORT")
+                .expect("SERVER_PORT should be set in .env")
+                .parse()
+                .expect("SERVER_PORT should be a number"),
         }
     }
 }

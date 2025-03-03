@@ -4,7 +4,10 @@ use futures::{
     TryStreamExt,
     stream::{self, StreamExt},
 };
-use midnight_model::osu::{Beatmapset, BeatmapsetVec, Score, ScoresResponse, SearchResponse};
+use midnight_model::database::OsuOauth;
+use midnight_model::osu::{
+    AuthResponse, Beatmapset, BeatmapsetVec, OsuUser, Score, ScoresResponse, SearchResponse,
+};
 use midnight_util::constants::{
     MAX_CONCURRENT_REQUESTS, OSU_BASE_URL, OSU_SCORE_UPDATE_INTERVAL, OSU_TOKEN_GRANT_URL,
 };
@@ -68,16 +71,7 @@ impl Osu {
 
         match code {
             StatusCode::OK => {
-                let start_idx = &text
-                    .find(ACCESS_TOKEN_KEY)
-                    .ok_or_else(|| anyhow!("Missing access token"))?;
-                let content = start_idx + ACCESS_TOKEN_KEY.len();
-                let end_idx = &text[content..]
-                    .find(r#""}"#)
-                    .ok_or_else(|| anyhow!("Missing access token"))?;
-
-                let mut bearer = format!("Bearer {}", &text[content..content + end_idx].trim());
-                bearer.shrink_to_fit();
+                let bearer = find_access_token(text)?;
                 let mut guard = self.authorisation.write().await;
                 *guard = Some(bearer)
             }
@@ -91,6 +85,31 @@ impl Osu {
         }
 
         Ok(())
+    }
+
+    pub async fn exchange_code_for_bearer(&self, code: &str) -> Result<AuthResponse> {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/x-www-form-urlencoded"),
+        );
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+
+        let body = format!(
+            "client_id={}&client_secret={}&code={}&grant_type=authorization_code",
+            self.config.client_id, self.config.client_secret, code
+        );
+        let res = self
+            .client
+            .post(OSU_TOKEN_GRANT_URL)
+            .headers(headers)
+            .body(body)
+            .send()
+            .await?;
+        let text = res.text().await?;
+
+        let deserialized = serde_json::from_str(&text)?;
+        Ok(deserialized)
     }
 
     async fn request_with_auth(&self, builder: RequestBuilder) -> Result<Response> {
@@ -195,6 +214,52 @@ impl Osu {
         Ok(ids)
     }
 
+    pub async fn get_me(&self, access: &str, refresh: &str) -> Result<OsuUser> {
+        let mut headers = HeaderMap::new();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        headers.insert(
+            AUTHORIZATION,
+            format!("Bearer {}", access).parse()?,
+        );
+
+        let res = self
+            .client
+            .get(format!("{}/me", OSU_BASE_URL))
+            .headers(headers)
+            .send()
+            .await?;
+
+        if res.status() == StatusCode::UNAUTHORIZED {
+            warn!("reauthorising user with refresh token");
+
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("application/x-www-form-urlencoded"),
+            );
+            headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+
+            let body = format!(
+                "client_id={}&client_secret={}&grant_type=refresh_token&refresh_token={}",
+                self.config.client_id, self.config.client_secret, refresh
+            );
+
+            self.client
+                .post(OSU_TOKEN_GRANT_URL)
+                .headers(headers)
+                .body(body)
+                .send()
+                .await?;
+
+            return Ok(Box::pin(self.get_me(access, refresh)).await?);
+        }
+        let text = res.text().await?;
+        let deserialized = serde_json::from_str::<OsuUser>(&text)?;
+
+        Ok(deserialized)
+    }
+
     pub fn start_score_stream(&'static self) {
         task::spawn(async move {
             let mut cursor = String::new();
@@ -227,6 +292,19 @@ impl Osu {
             }
         });
     }
+}
+
+fn find_access_token(json: String) -> Result<String> {
+    let start_idx = &json
+        .find(ACCESS_TOKEN_KEY)
+        .ok_or_else(|| anyhow!("Missing access token"))?;
+    let content = start_idx + ACCESS_TOKEN_KEY.len();
+    let end_idx = &json[content..]
+        .find(r#""}"#)
+        .ok_or_else(|| anyhow!("Missing access token"))?;
+
+    let bearer = format!("Bearer {}", &json[content..content + end_idx].trim());
+    Ok(bearer)
 }
 
 #[enum_dispatch]
