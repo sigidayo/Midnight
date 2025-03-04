@@ -3,9 +3,8 @@ use crate::{
     context::Context,
     features::mapfeed::{create_reply_with_sorted_beatmaps, subscription_handler},
 };
-use midnight_database::{
-    mapfeed::fetch_all_subscriptions_for_user, subscriptions::SubscriptionMode,
-};
+use midnight_database::mapfeed::fetch_all_subscriptions_for_user;
+use midnight_model::misc::SubscriptionMode;
 use poise::CreateReply;
 use tracing::{error, info};
 

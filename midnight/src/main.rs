@@ -1,6 +1,6 @@
 use crate::context::DiscordContextWrapper;
 use config::CONFIG;
-use poise::{Context, serenity_prelude as serenity};
+use poise::serenity_prelude as serenity;
 use std::time::Duration;
 use tokio::time::sleep;
 use tracing::{error, info, warn};

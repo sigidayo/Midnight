@@ -1,8 +1,7 @@
 use crate::context::Context;
 use fancy_regex::Regex;
-use midnight_database::subscriptions::{
-    ChannelType, SubscriptionMode, fetch_all_subscribed_channels,
-};
+use midnight_database::subscriptions::fetch_all_subscribed_channels;
+use midnight_model::misc::ChannelType;
 use poise::serenity_prelude::all::Message;
 use std::{
     collections::HashSet,
@@ -66,12 +65,7 @@ impl ChannelCache {
     pub async fn update_cache(&self) {
         if self.ensure_initialized().await {
             let mut conn = Context::database().get_conn().await;
-            match fetch_all_subscribed_channels(
-                &mut conn,
-                ChannelType::Music(SubscriptionMode::Subscribe),
-            )
-            .await
-            {
+            match fetch_all_subscribed_channels(&mut conn, ChannelType::Music).await {
                 Ok(ids) => {
                     let stored: HashSet<i64> = ids.into_iter().collect();
 
@@ -102,12 +96,7 @@ impl ChannelCache {
     async fn populate(&self) {
         let mut guard = self.channels.lock().await;
         let mut conn = Context::database().get_conn().await;
-        if let Ok(ids) = fetch_all_subscribed_channels(
-            &mut conn,
-            ChannelType::Music(SubscriptionMode::Subscribe),
-        )
-        .await
-        {
+        if let Ok(ids) = fetch_all_subscribed_channels(&mut conn, ChannelType::Music).await {
             *guard = ids.iter().cloned().collect::<HashSet<i64>>()
         }
 

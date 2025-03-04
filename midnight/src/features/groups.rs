@@ -4,11 +4,10 @@ use midnight_database::groups::{
     delete_group_member, fetch_all_group_members, insert_group_member,
     update_group_member_gamemodes, update_osu_user_profile,
 };
-use midnight_database::subscriptions::{
-    ChannelType, SubscriptionMode, fetch_all_subscribed_channels,
-};
+use midnight_database::subscriptions::fetch_all_subscribed_channels;
 use midnight_model::{
     database::OsuGroup,
+    misc::ChannelType,
     osu::{Diff, GamemodeUpdate, OsuUser},
 };
 use midnight_util::constants::{
@@ -79,9 +78,7 @@ async fn update_group(group: OsuGroup) -> Result<()> {
 
     let diff = get_diff(local_data, HashSet::from_iter(external_data), group);
     let embeds = process(&diff, group).await?;
-    let channels =
-        fetch_all_subscribed_channels(&mut conn, ChannelType::Groups(SubscriptionMode::Subscribe))
-            .await?;
+    let channels = fetch_all_subscribed_channels(&mut conn, ChannelType::Groups).await?;
 
     let ctx = Context::discord_ctx();
 

@@ -10,6 +10,7 @@ diesel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 smallvec.workspace = true
+poise.workspace = true
 
 [lints]
 workspace = true

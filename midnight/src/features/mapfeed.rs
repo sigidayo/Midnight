@@ -5,11 +5,13 @@ use midnight_database::{
     mapfeed::{
         delete_beatmap, fetch_all_subscribers_for_beatmap, fetch_all_tracked, insert_beatmaps,
     },
-    subscriptions::{
-        ChannelType, SubscriptionMode, beatmap_subscription_handler, fetch_all_subscribed_channels,
-    },
+    subscriptions::{beatmap_subscription_handler, fetch_all_subscribed_channels},
 };
-use midnight_model::osu::{BeatmapStatus, Beatmapset, BeatmapsetVec, OsuGamemode};
+use midnight_model::misc::SubscriptionMode;
+use midnight_model::{
+    misc::ChannelType,
+    osu::{BeatmapStatus, Beatmapset, BeatmapsetVec, OsuGamemode},
+};
 use midnight_util::constants::{
     DISQUALIFIED_COLOUR, EMBED_BUTTON_TIMEOUT, ERROR_BACKOFF_COOLDOWN, LOVED_COLOUR,
     MAPFEED_LOOP_DURATION, QUALIFIED_COLOUR, RANKED_COLOUR,
@@ -192,8 +194,7 @@ async fn update_mapfeed() -> Result<(), Error> {
     }
 
     let subscribed_channels =
-        fetch_all_subscribed_channels(&mut conn, ChannelType::Mapfeed(SubscriptionMode::Subscribe))
-            .await?;
+        fetch_all_subscribed_channels(&mut conn, ChannelType::Mapfeed).await?;
     debug!("Channel ids {:?}", subscribed_channels);
 
     for channel_id in subscribed_channels {

@@ -1,6 +1,6 @@
 use crate::schema::{
     beatmapset_subscriptions, beatmapsets, osu_oauth, osu_user_group_gamemodes, osu_user_groups,
-    osu_users, sticky_messages, subscriptions
+    osu_users, sticky_messages, subscriptions, user_top_play_subscription,
 };
 use diesel::{
     AsExpression, Associations, FromSqlRow, Identifiable, Insertable, Queryable, Selectable,
@@ -20,6 +20,7 @@ pub enum ChannelKind {
     Mapfeed,
     Music,
     Groups,
+    TopPlays,
 }
 
 impl ToSql<crate::schema::sql_types::ChannelKind, Pg> for ChannelKind {
@@ -28,6 +29,7 @@ impl ToSql<crate::schema::sql_types::ChannelKind, Pg> for ChannelKind {
             ChannelKind::Mapfeed => out.write_all(b"mapfeed")?,
             ChannelKind::Music => out.write_all(b"music")?,
             ChannelKind::Groups => out.write_all(b"groups")?,
+            ChannelKind::TopPlays => out.write_all(b"top_plays")?,
         }
         Ok(IsNull::No)
     }
@@ -39,6 +41,7 @@ impl FromSql<crate::schema::sql_types::ChannelKind, Pg> for ChannelKind {
             b"mapfeed" => Ok(ChannelKind::Mapfeed),
             b"music" => Ok(ChannelKind::Music),
             b"groups" => Ok(ChannelKind::Groups),
+            b"top_plays" => Ok(ChannelKind::TopPlays),
             _ => Err("Unrecognized enum variant".into()),
         }
     }
@@ -276,6 +279,7 @@ pub struct OsuUserGroupGamemodes {
     pub user_group_id: i32,
     pub gamemode: OsuGamemode,
 }
+
 #[derive(Queryable, Selectable, Insertable, Identifiable)]
 #[diesel(table_name = osu_oauth)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
@@ -286,3 +290,12 @@ pub struct OsuOauth {
     pub refresh_token: String,
 }
 
+#[derive(Queryable, Selectable, Identifiable)]
+#[diesel(table_name = user_top_play_subscription)]
+#[diesel(belongs_to(OsuOauth, foreign_key = user_id))]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct UserTopPlaySubscription {
+    pub id: i32,
+    pub user_id: i64,
+    pub guild_id: i64,
+}

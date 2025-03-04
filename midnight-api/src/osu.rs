@@ -4,7 +4,6 @@ use futures::{
     TryStreamExt,
     stream::{self, StreamExt},
 };
-use midnight_model::database::OsuOauth;
 use midnight_model::osu::{
     AuthResponse, Beatmapset, BeatmapsetVec, OsuUser, Score, ScoresResponse, SearchResponse,
 };
@@ -140,8 +139,7 @@ impl Osu {
                 warn!("No bearer token, reauthorising");
                 drop(guard);
                 self.reauthorise().await?;
-                let res = Box::pin(self.request_with_auth(builder)).await?;
-                Ok(res)
+                Ok(Box::pin(self.request_with_auth(builder)).await?)
             }
         }
     }
@@ -218,10 +216,7 @@ impl Osu {
         let mut headers = HeaderMap::new();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
-        headers.insert(
-            AUTHORIZATION,
-            format!("Bearer {}", access).parse()?,
-        );
+        headers.insert(AUTHORIZATION, format!("Bearer {}", access).parse()?);
 
         let res = self
             .client
@@ -252,7 +247,7 @@ impl Osu {
                 .send()
                 .await?;
 
-            return Ok(Box::pin(self.get_me(access, refresh)).await?);
+            return Box::pin(self.get_me(access, refresh)).await;
         }
         let text = res.text().await?;
         let deserialized = serde_json::from_str::<OsuUser>(&text)?;
@@ -282,7 +277,7 @@ impl Osu {
 
                     Ok::<_, anyhow::Error>(())
                 }
-                    .await;
+                .await;
 
                 if let Err(e) = result {
                     error!("Score stream error: {e}");

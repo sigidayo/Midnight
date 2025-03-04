@@ -1,7 +1,7 @@
 use crate::config::CONFIG;
 use crate::context::Context;
 use crate::{DiscordContext, Error};
-use midnight_database::auth;
+use midnight_database::{auth, subscriptions::user_top_play_subscription_handler};
 use midnight_model::database::OsuOauth;
 use midnight_web::server::INTERMEDIARY;
 use poise::CreateReply;
@@ -9,7 +9,7 @@ use poise::serenity_prelude::{Colour, CreateEmbed, CreateEmbedAuthor, Mentionabl
 use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time;
-use tracing::{debug, info};
+use tracing::{debug, error, info};
 
 #[poise::command(slash_command)]
 pub async fn link(ctx: DiscordContext<'_>) -> Result<(), Error> {
@@ -81,7 +81,7 @@ pub async fn link(ctx: DiscordContext<'_>) -> Result<(), Error> {
 }
 
 /// Track your osu profile's scores
-#[poise::command(slash_command)]
+#[poise::command(slash_command, guild_only)]
 pub async fn track(ctx: DiscordContext<'_>) -> Result<(), Error> {
     let mut conn = Context::database().get_conn().await;
     let Some(auth) = auth::get_user(&mut conn, ctx.author().id.get() as i64).await? else {
@@ -100,6 +100,71 @@ pub async fn track(ctx: DiscordContext<'_>) -> Result<(), Error> {
         .get_me(&auth.access_token, &auth.refresh_token)
         .await?;
     debug!("{me:#?}");
+
+    // This command is guild only so it is fine to unwrap on the guild id
+    #[allow(clippy::unwrap_used)]
+    match user_top_play_subscription_handler(
+        &mut conn,
+        ctx.author().id.get() as i64,
+        ctx.guild_id().unwrap().get() as i64,
+    )
+        .await
+    {
+        Ok(Some(_)) => {
+            ctx.send(
+                CreateReply::default()
+                    .embed(
+                        CreateEmbed::default()
+                            .title("Now tracking top plays!")
+                            .description(
+                                "Whenever you set a new top 100 play, \
+                    it will send a scorepost if there is a set \
+                    scorepost channel in this server.",
+                            )
+                            .colour(Colour::new(0xCEFFD7)),
+                    )
+                    .ephemeral(true),
+            )
+                .await?;
+            info!(
+                "Now tracking user {} (osu ID {}) in {}",
+                ctx.author().id.get(),
+                me.id,
+                ctx.guild_id().unwrap().get()
+            )
+        }
+        Ok(None) => {
+            ctx.send(
+                CreateReply::default()
+                    .embed(
+                        CreateEmbed::default()
+                            .title("No longer tracking your top plays in this server.")
+                            .colour(Colour::new(0xCEFFD7)),
+                    )
+                    .ephemeral(true),
+            )
+                .await?;
+            info!(
+                "No longer tracking user {} (osu ID {}) in {}",
+                ctx.author().id.get(),
+                me.id,
+                ctx.guild_id().unwrap().get()
+            )
+        }
+        Err(e) => {
+            error!("Failed to track user's top plays, {}", e);
+            ctx.send(
+                CreateReply::default()
+                    .embed(
+                        CreateEmbed::default()
+                            .description("Something went wrong")
+                            .colour(Colour::RED),
+                    )
+                    .ephemeral(true),
+            )
+                .await?;
+        }
+    }
 
     Ok(())
 }

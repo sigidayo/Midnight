@@ -1,12 +1,16 @@
 use crate::core::PooledConn;
 use anyhow::Result;
-use diesel::{ExpressionMethods, QueryDsl, SelectableHelper};
+use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, SelectableHelper};
 use diesel_async::RunQueryDsl;
+use midnight_model::database::OsuOauth;
+use midnight_model::schema::osu_oauth::dsl::osu_oauth;
 use midnight_model::{
-    database::{Beatmapsets, ChannelKind, Subscriptions},
+    database::{Beatmapsets, ChannelKind, Subscriptions, UserTopPlaySubscription},
+    misc::{ChannelType, SubscriptionMode},
     schema::{
         self, beatmapset_subscriptions::dsl::beatmapset_subscriptions,
         beatmapsets::dsl::beatmapsets, subscriptions::dsl::subscriptions,
+        user_top_play_subscription::dsl::user_top_play_subscription,
     },
 };
 
@@ -14,7 +18,7 @@ macro_rules! load_subscription {
     ($conn:expr, $matchable:ident, [$($kind:ident),*]) => {
         match $matchable {
             $(
-                ChannelType::$kind(_) => {
+                ChannelType::$kind => {
                 subscriptions
                     .filter(schema::subscriptions::kind.eq(ChannelKind::$kind))
                     .load::<Subscriptions>($conn)
@@ -25,13 +29,13 @@ macro_rules! load_subscription {
     };
 }
 macro_rules! set_subscription {
-    ($conn:expr, $channel:expr, $matchable:ident, [$($kind:ident),*]) => {
-        let (kind, mode) = match $matchable {
+    ($conn:expr, $channel:expr, $matchable:ident, $mode:ident, [$($kind:ident),*]) => {
+        let kind = match $matchable {
             $(
-                ChannelType::$kind(mode) => (ChannelKind::$kind, mode),
+                ChannelType::$kind => ChannelKind::$kind,
             )*
         };
-        match mode {
+        match $mode {
             SubscriptionMode::Subscribe => {
                 diesel::insert_into(subscriptions)
                     .values((
@@ -52,23 +56,19 @@ macro_rules! set_subscription {
     };
 }
 
-pub enum SubscriptionMode {
-    Subscribe,
-    Unsubscribe,
-}
-
-pub enum ChannelType {
-    Mapfeed(SubscriptionMode),
-    Music(SubscriptionMode),
-    Groups(SubscriptionMode),
-}
-
 pub async fn channel_subscription_handler(
     conn: &mut PooledConn<'_>,
     channel_id: i64,
-    type_: ChannelType,
+    type_: &ChannelType,
+    mode: SubscriptionMode,
 ) -> Result<()> {
-    set_subscription!(conn, channel_id, type_, [Mapfeed, Music, Groups]);
+    set_subscription!(
+        conn,
+        channel_id,
+        type_,
+        mode,
+        [Mapfeed, Music, Groups, TopPlays]
+    );
     Ok(())
 }
 
@@ -76,7 +76,7 @@ pub async fn fetch_all_subscribed_channels(
     conn: &mut PooledConn<'_>,
     type_: ChannelType,
 ) -> Result<Vec<i64>> {
-    let rows = load_subscription!(conn, type_, [Mapfeed, Music, Groups]);
+    let rows = load_subscription!(conn, type_, [Mapfeed, Music, Groups, TopPlays]);
     Ok(rows.iter().map(|r| r.channel_id).collect::<Vec<i64>>())
 }
 
@@ -110,4 +110,44 @@ pub async fn beatmap_subscription_handler(
         }
     }
     Ok(())
+}
+
+pub async fn user_top_play_subscription_handler(
+    conn: &mut PooledConn<'_>,
+    user_id: i64,
+    guild_id: i64,
+) -> Result<Option<()>> {
+    let user = osu_oauth
+        .filter(schema::osu_oauth::id.eq(user_id))
+        .select(OsuOauth::as_select())
+        .get_result(conn)
+        .await?;
+    let is_tracked = user_top_play_subscription
+        .filter(schema::user_top_play_subscription::user_id.eq(user.id))
+        .filter(schema::user_top_play_subscription::guild_id.eq(guild_id))
+        .select(UserTopPlaySubscription::as_select())
+        .get_result(conn)
+        .await
+        .optional()?;
+
+    match is_tracked {
+        None => {
+            diesel::insert_into(user_top_play_subscription)
+                .values((
+                    schema::user_top_play_subscription::user_id.eq(user.id),
+                    schema::user_top_play_subscription::guild_id.eq(guild_id),
+                ))
+                .execute(conn)
+                .await?;
+            Ok(Some(()))
+        }
+        Some(user) => {
+            diesel::delete(user_top_play_subscription)
+                .filter(schema::user_top_play_subscription::user_id.eq(user.user_id))
+                .filter(schema::user_top_play_subscription::guild_id.eq(user.guild_id))
+                .execute(conn)
+                .await?;
+            Ok(None)
+        }
+    }
 }

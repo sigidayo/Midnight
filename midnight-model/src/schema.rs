@@ -86,9 +86,18 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    user_top_play_subscription (id) {
+        id -> Int4,
+        user_id -> Int8,
+        guild_id -> Int8,
+    }
+}
+
 diesel::joinable!(beatmapset_subscriptions -> beatmapsets (beatmapset_id));
 diesel::joinable!(osu_user_group_gamemodes -> osu_user_groups (user_group_id));
 diesel::joinable!(osu_user_groups -> osu_users (user_id));
+diesel::joinable!(user_top_play_subscription -> osu_oauth (user_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     beatmapset_subscriptions,
@@ -99,4 +108,5 @@ diesel::allow_tables_to_appear_in_same_query!(
     osu_users,
     sticky_messages,
     subscriptions,
+    user_top_play_subscription,
 );
